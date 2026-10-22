@@ -8,6 +8,8 @@ from cryptocore.modes.cfb import cfb_encrypt, cfb_decrypt
 from cryptocore.modes.ofb import ofb_encrypt, ofb_decrypt
 from cryptocore.modes.ctr import ctr_encrypt, ctr_decrypt
 from cryptocore.csprng import generate_random_bytes
+from cryptocore.hash.sha256 import SHA256
+from cryptocore.hash.sha3_256 import SHA3_256
 
 
 def build_parser():
@@ -95,8 +97,81 @@ def parse_iv(hex_iv):
 
     return bytes.fromhex(hex_iv)
 
+def build_digest_parser():
+    parser = argparse.ArgumentParser(
+        prog="cryptocore dgst",
+        description="Вычисление хеша файла.",
+        allow_abbrev=False,
+    )
+
+    parser.add_argument(
+        "--algorithm",
+        required=True,
+        choices=["sha256", "sha3-256"],
+        help="алгоритм хеширования",
+    )
+
+    parser.add_argument(
+        "--input",
+        required=True,
+        dest="input_file",
+        help="путь к входному файлу или - для стандартного ввода",
+    )
+
+    parser.add_argument(
+        "--output",
+        dest="output_file",
+        help="записать результат в файл вместо стандартного вывода",
+    )
+
+    return parser
+
+def digest_main(argv):
+    parser = build_digest_parser()
+    args = parser.parse_args(argv)
+
+    hash_classes = {
+        "sha256": SHA256,
+        "sha3-256": SHA3_256,
+    }
+    hasher = hash_classes[args.algorithm]()
+
+    try:
+        if args.input_file == "-":
+            while True:
+                chunk = sys.stdin.buffer.read(8192)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+        else:
+            with open(args.input_file, "rb") as input_file:
+                while True:
+                    chunk = input_file.read(8192)
+                    if not chunk:
+                        break
+                    hasher.update(chunk)
+
+        result = f"{hasher.digest()}  {args.input_file}\n"
+
+        if args.output_file is not None:
+            with open(args.output_file, "w", encoding="utf-8") as output_file:
+                output_file.write(result)
+        else:
+            print(result, end="")
+
+    except (OSError, ValueError) as error:
+        print(f"Ошибка: {error}", file=sys.stderr)
+        return 1
+
+    return 0
 
 def main(argv=None):
+    if argv is None:
+        argv = sys.argv[1:]
+
+    if argv and argv[0] == "dgst":
+        return digest_main(argv[1:])
+
     parser = build_parser()
     args = parser.parse_args(argv)
 
