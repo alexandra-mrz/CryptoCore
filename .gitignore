@@ -12,3 +12,4 @@ dist/
 /nist_test_data.bin
 /nist_test_data_40mb.bin
 /hash_large_test.bin
+/readme.hmac

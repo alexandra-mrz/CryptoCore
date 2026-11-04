@@ -10,6 +10,8 @@ from cryptocore.modes.ctr import ctr_encrypt, ctr_decrypt
 from cryptocore.csprng import generate_random_bytes
 from cryptocore.hash.sha256 import SHA256
 from cryptocore.hash.sha3_256 import SHA3_256
+from secrets import compare_digest
+from cryptocore.mac.hmac import HMAC
 
 
 def build_parser():
@@ -100,7 +102,7 @@ def parse_iv(hex_iv):
 def build_digest_parser():
     parser = argparse.ArgumentParser(
         prog="cryptocore dgst",
-        description="Вычисление хеша файла.",
+        description="Вычисление хеша или HMAC файла.",
         allow_abbrev=False,
     )
 
@@ -108,7 +110,7 @@ def build_digest_parser():
         "--algorithm",
         required=True,
         choices=["sha256", "sha3-256"],
-        help="алгоритм хеширования",
+        help="алгоритм хеширования; для HMAC используется sha256",
     )
 
     parser.add_argument(
@@ -119,9 +121,26 @@ def build_digest_parser():
     )
 
     parser.add_argument(
+        "--hmac",
+        action="store_true",
+        help="вычислить HMAC-SHA256",
+    )
+
+    parser.add_argument(
+        "--key",
+        help="ключ HMAC: шестнадцатеричная строка произвольной длины",
+    )
+
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--output",
         dest="output_file",
         help="записать результат в файл вместо стандартного вывода",
+    )
+    group.add_argument(
+        "--verify",
+        dest="verify_file",
+        help="проверить HMAC по значению из указанного файла",
     )
 
     return parser
@@ -130,11 +149,40 @@ def digest_main(argv):
     parser = build_digest_parser()
     args = parser.parse_args(argv)
 
-    hash_classes = {
-        "sha256": SHA256,
-        "sha3-256": SHA3_256,
-    }
-    hasher = hash_classes[args.algorithm]()
+    if args.hmac:
+        if args.key is None:
+            parser.error("--key обязателен при использовании --hmac.")
+
+        if args.algorithm != "sha256":
+            parser.error("Для HMAC поддерживается только sha256.")
+
+        if (
+            len(args.key) % 2 != 0
+            or any(
+                symbol not in "0123456789abcdefABCDEF"
+                for symbol in args.key
+            )
+        ):
+            parser.error(
+                "Ключ HMAC должен содержать чётное количество "
+                "шестнадцатеричных символов."
+            )
+
+        key = bytes.fromhex(args.key)
+        hasher = HMAC(key)
+
+    else:
+        if args.key is not None:
+            parser.error("--key для команды dgst используется только с --hmac.")
+
+        if args.verify_file is not None:
+            parser.error("--verify используется только с --hmac.")
+
+        hash_classes = {
+            "sha256": SHA256,
+            "sha3-256": SHA3_256,
+        }
+        hasher = hash_classes[args.algorithm]()
 
     try:
         if args.input_file == "-":
@@ -151,7 +199,41 @@ def digest_main(argv):
                         break
                     hasher.update(chunk)
 
-        result = f"{hasher.digest()}  {args.input_file}\n"
+        digest = hasher.digest()
+
+        if args.verify_file is not None:
+            with open(
+                args.verify_file, "r", encoding="utf-8-sig"
+            ) as verify_file:
+                fields = verify_file.read().split(maxsplit=1)
+
+            if not fields:
+                raise ValueError("Файл с ожидаемым HMAC пуст.")
+
+            expected = fields[0]
+
+            if (
+                len(expected) != 64
+                or any(
+                    symbol not in "0123456789abcdefABCDEF"
+                    for symbol in expected
+                )
+            ):
+                raise ValueError(
+                    "Ожидаемый HMAC должен содержать 64 HEX-символа."
+                )
+
+            if compare_digest(digest, expected.lower()):
+                print("[OK] HMAC verification successful")
+                return 0
+
+            print(
+                "[ERROR] HMAC verification failed",
+                file=sys.stderr,
+            )
+            return 1
+
+        result = f"{digest}  {args.input_file}\n"
 
         if args.output_file is not None:
             with open(args.output_file, "w", encoding="utf-8") as output_file:

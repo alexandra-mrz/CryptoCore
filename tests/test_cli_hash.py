@@ -102,7 +102,6 @@ class TestCLIHash(unittest.TestCase):
         self.input_file.write_bytes(b"abc")
 
         forbidden_arguments = [
-            ("--key", "00" * 16),
             ("--mode", "cbc"),
             ("--encrypt",),
             ("--decrypt",),
