@@ -95,6 +95,40 @@ class TestCLI(unittest.TestCase):
         )
         self.assert_cli_error(arguments)
 
+    def test_default_output_round_trip(self):
+        original = self.input_file.read_bytes()
+
+        for mode in ("ecb", "cbc", "cfb", "ofb", "ctr"):
+            with self.subTest(mode=mode):
+                input_file = self.folder / f"message {mode}.bin"
+                input_file.write_bytes(original)
+
+                arguments = [
+                    "--algorithm", "aes",
+                    "--mode", mode,
+                    "--encrypt",
+                    "--key", "000102030405060708090a0b0c0d0e0f",
+                    "--input", str(input_file),
+                ]
+
+                result = self.run_cli(arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                encrypted_file = Path(str(input_file) + ".enc")
+                self.assertTrue(encrypted_file.is_file())
+                self.assertEqual(input_file.read_bytes(), original)
+
+                arguments[arguments.index("--encrypt")] = "--decrypt"
+                arguments[arguments.index("--input") + 1] = str(
+                    encrypted_file
+                )
+
+                result = self.run_cli(arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                decrypted_file = Path(str(encrypted_file) + ".dec")
+                self.assertEqual(decrypted_file.read_bytes(), original)
+
 
 if __name__ == "__main__":
     unittest.main()

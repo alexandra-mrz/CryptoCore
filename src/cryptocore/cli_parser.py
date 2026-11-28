@@ -12,6 +12,8 @@ from cryptocore.hash.sha256 import SHA256
 from cryptocore.hash.sha3_256 import SHA3_256
 from secrets import compare_digest
 from cryptocore.mac.hmac import HMAC
+from cryptocore.modes.gcm import GCM, AuthenticationError
+from cryptocore.kdf.pbkdf2 import pbkdf2_hmac_sha256, MAX_KEY_LENGTH
 
 
 def build_parser():
@@ -31,7 +33,7 @@ def build_parser():
     parser.add_argument(
         "--mode",
         required=True,
-        choices=["ecb", "cbc", "cfb", "ofb", "ctr"],
+        choices=["ecb", "cbc", "cfb", "ofb", "ctr", "gcm"],
         help="режим шифрования",
     )
 
@@ -54,7 +56,16 @@ def build_parser():
 
     parser.add_argument(
         "--iv",
-        help="IV: 32 HEX-символа, только для расшифрования новых режимов",
+        help=(
+            "IV для расшифрования: 32 HEX-символа; "
+            "для GCM — nonce в HEX, входной файл без префикса nonce"
+        ),
+    )
+
+    parser.add_argument(
+        "--aad",
+        default=None,
+        help="дополнительные аутентифицируемые данные в HEX, только для GCM",
     )
 
     parser.add_argument(
@@ -66,9 +77,11 @@ def build_parser():
 
     parser.add_argument(
         "--output",
-        required=True,
         dest="output_file",
-        help="путь к выходному файлу",
+        help=(
+            "путь к выходному файлу по умолчанию; к входному пути "
+            "добавляется .enc при шифровании или .dec при расшифровании"
+        ),
     )
 
     return parser
@@ -98,6 +111,17 @@ def parse_iv(hex_iv):
             )
 
     return bytes.fromhex(hex_iv)
+
+def parse_hex_data(value, name):
+    if len(value) % 2 != 0 or any(
+        symbol not in "0123456789abcdefABCDEF"
+        for symbol in value
+    ):
+        raise ValueError(
+            f"{name} должен содержать чётное количество HEX-символов."
+        )
+
+    return bytes.fromhex(value)
 
 def build_digest_parser():
     parser = argparse.ArgumentParser(
@@ -247,15 +271,123 @@ def digest_main(argv):
 
     return 0
 
+def build_derive_parser():
+    parser = argparse.ArgumentParser(
+        prog="cryptocore derive",
+        description="Получение ключа из пароля с помощью PBKDF2-HMAC-SHA256.",
+        allow_abbrev=False,
+    )
+
+    parser.add_argument(
+        "--algorithm",
+        choices=["pbkdf2"],
+        default="pbkdf2",
+        help="алгоритм получения ключа (по умолчанию: pbkdf2)",
+    )
+
+    parser.add_argument(
+        "--password",
+        required=True,
+        help="пароль; специальные символы защищайте кавычками оболочки",
+    )
+
+    parser.add_argument(
+        "--salt",
+        help="salt в HEX; по умолчанию генерируются случайные 16 байт",
+    )
+
+    parser.add_argument(
+        "--iterations",
+        type=int,
+        default=100000,
+        help="число итераций (по умолчанию: 100000)",
+    )
+
+    parser.add_argument(
+        "--length",
+        type=int,
+        default=32,
+        help="длина ключа в байтах (по умолчанию: 32)",
+    )
+
+    parser.add_argument(
+        "--output",
+        dest="output_file",
+        help="записать ключ в файл как бинарные байты, без salt",
+    )
+
+    return parser
+
+
+def derive_main(argv):
+    parser = build_derive_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        if args.iterations < 1:
+            raise ValueError("Число итераций должно быть положительным.")
+
+        if not 1 <= args.length <= MAX_KEY_LENGTH:
+            raise ValueError(
+                f"Длина ключа должна быть от 1 до {MAX_KEY_LENGTH} байт."
+            )
+
+        salt = (
+            parse_hex_data(args.salt, "Salt")
+            if args.salt is not None
+            else generate_random_bytes(16)
+        )
+
+    except ValueError as error:
+        print(f"Ошибка: {error}", file=sys.stderr)
+        return 2
+
+    except OSError as error:
+        print(f"Ошибка генерации salt: {error}", file=sys.stderr)
+        return 1
+
+    password = args.password.encode("utf-8")
+    args.password = None
+
+    try:
+        key = pbkdf2_hmac_sha256(
+            password,
+            salt,
+            args.iterations,
+            args.length,
+        )
+    finally:
+        del password
+
+    try:
+        if args.output_file is not None:
+            write_binary(args.output_file, key)
+
+            # Salt нужен для повторного получения того же ключа.
+            print(f"Salt: {salt.hex()}", file=sys.stderr)
+        else:
+            print(f"{key.hex()} {salt.hex()}")
+
+    except OSError as error:
+        print(f"Ошибка записи ключа: {error}", file=sys.stderr)
+        return 1
+
+    return 0
+
 def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
 
     if argv and argv[0] == "dgst":
         return digest_main(argv[1:])
+    if argv and argv[0] == "derive":
+        return derive_main(argv[1:])
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.output_file is None:
+        suffix = ".enc" if args.encrypt else ".dec"
+        args.output_file = args.input_file + suffix
 
     try:
         if args.key is None and args.decrypt:
@@ -269,7 +401,64 @@ def main(argv=None):
         if args.iv is not None and args.mode == "ecb":
             raise ValueError("Режим ECB не использует IV.")
 
-        iv = parse_iv(args.iv) if args.iv is not None else None
+        if args.aad is not None and args.mode != "gcm":
+            raise ValueError("--aad используется только с режимом GCM.")
+
+        aad = (
+            parse_hex_data(args.aad, "AAD")
+            if args.aad is not None
+            else b""
+        )
+
+        if args.mode == "gcm":
+            iv = (
+                parse_hex_data(args.iv, "Nonce")
+                if args.iv is not None
+                else None
+            )
+
+            if iv == b"":
+                raise ValueError("Nonce не должен быть пустым.")
+        else:
+            if args.aad is not None and args.mode != "gcm":
+                raise ValueError("--aad используется только с режимом GCM.")
+
+            aad = (
+                parse_hex_data(args.aad, "AAD")
+                if args.aad is not None
+                else b""
+            )
+
+            if args.mode == "gcm":
+                iv = (
+                    parse_hex_data(args.iv, "Nonce")
+                    if args.iv is not None
+                    else None
+                )
+
+                if iv == b"":
+                    raise ValueError("Nonce не должен быть пустым.")
+            else:
+                if args.aad is not None and args.mode != "gcm":
+                    raise ValueError("--aad используется только с режимом GCM.")
+
+                aad = (
+                    parse_hex_data(args.aad, "AAD")
+                    if args.aad is not None
+                    else b""
+                )
+
+                if args.mode == "gcm":
+                    iv = (
+                        parse_hex_data(args.iv, "Nonce")
+                        if args.iv is not None
+                        else None
+                    )
+
+                    if iv == b"":
+                        raise ValueError("Nonce не должен быть пустым.")
+                else:
+                    iv = parse_iv(args.iv) if args.iv is not None else None
     except ValueError as error:
         print(f"Ошибка: {error}", file=sys.stderr)
         return 2
@@ -309,7 +498,16 @@ def main(argv=None):
             key = generate_random_bytes(16)
             print(f"[INFO] Generated random key: {key.hex()}", flush=True)
 
-        if args.mode == "ecb":
+        if args.mode == "gcm":
+            if args.encrypt:
+                result = GCM(key).encrypt(data, aad)
+            elif iv is None:
+                result = GCM(key).decrypt(data, aad)
+            else:
+                # При явном nonce файл содержит ciphertext || tag.
+                result = GCM(key, iv).decrypt(iv + data, aad)
+
+        elif args.mode == "ecb":
             if args.encrypt:
                 result = ecb_encrypt(data, key)
             else:
@@ -334,8 +532,14 @@ def main(argv=None):
             result = decrypt_functions[args.mode](data, key, iv)
 
         write_binary(args.output_file, result)
+        if args.mode == "gcm" and args.decrypt:
+            print("[SUCCESS] Decryption completed successfully")
+    except AuthenticationError as error:
+            print(f"[ERROR] {error}", file=sys.stderr)
+            return 1
     except (OSError, ValueError) as error:
         print(f"Ошибка: {error}", file=sys.stderr)
         return 1
+
 
     return 0

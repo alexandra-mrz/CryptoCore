@@ -38,6 +38,14 @@ class SHA256:
         self.buffer = b""
         self.total_bytes = 0
 
+    def copy(self):
+        """Возвращает независимую копию состояния."""
+        other = SHA256()
+        other.h = self.h.copy()
+        other.buffer = self.buffer
+        other.total_bytes = self.total_bytes
+        return other
+
     def process_block(self, block: bytes) -> None:
         """Обрабатывает один блок размером 64 байта."""
         words = [
