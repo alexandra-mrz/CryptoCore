@@ -1,3 +1,5 @@
+"""Разбор аргументов командной строки и выполнение команд CryptoCore."""
+
 import argparse
 import sys
 
@@ -17,6 +19,7 @@ from cryptocore.kdf.pbkdf2 import pbkdf2_hmac_sha256, MAX_KEY_LENGTH
 
 
 def build_parser():
+    """Создаёт парсер аргументов шифрования и расшифрования AES."""
     parser = argparse.ArgumentParser(
         prog="cryptocore",
         description="Шифрование и расшифрование файлов AES-128.",
@@ -88,6 +91,7 @@ def build_parser():
 
 
 def parse_key(hex_key):
+    """Проверяет HEX-строку и преобразует её в 16-байтный ключ AES."""
     if len(hex_key) != 32:
         raise ValueError("Ключ должен содержать ровно 32 HEX-символа.")
 
@@ -101,6 +105,7 @@ def parse_key(hex_key):
 
 
 def parse_iv(hex_iv):
+    """Проверяет и преобразует HEX-строку в 16-байтный IV."""
     if len(hex_iv) != 32:
         raise ValueError("IV должен содержать ровно 32 HEX-символа.")
 
@@ -112,7 +117,9 @@ def parse_iv(hex_iv):
 
     return bytes.fromhex(hex_iv)
 
+
 def parse_hex_data(value, name):
+    """Проверяет шестнадцатеричную строку и преобразует её в байты."""
     if len(value) % 2 != 0 or any(
         symbol not in "0123456789abcdefABCDEF"
         for symbol in value
@@ -123,7 +130,9 @@ def parse_hex_data(value, name):
 
     return bytes.fromhex(value)
 
+
 def build_digest_parser():
+    """Создаёт парсер команды dgst для хеширования и HMAC."""
     parser = argparse.ArgumentParser(
         prog="cryptocore dgst",
         description="Вычисление хеша или HMAC файла.",
@@ -169,7 +178,9 @@ def build_digest_parser():
 
     return parser
 
+
 def digest_main(argv):
+    """Выполняет вычисление хеша, генерацию или проверку HMAC."""
     parser = build_digest_parser()
     args = parser.parse_args(argv)
 
@@ -271,7 +282,9 @@ def digest_main(argv):
 
     return 0
 
+
 def build_derive_parser():
+    """Создаёт парсер команды derive для получения ключей из паролей."""
     parser = argparse.ArgumentParser(
         prog="cryptocore derive",
         description="Получение ключа из пароля с помощью PBKDF2-HMAC-SHA256.",
@@ -320,6 +333,7 @@ def build_derive_parser():
 
 
 def derive_main(argv):
+    """Получает ключ с помощью PBKDF2 и выводит или сохраняет результат."""
     parser = build_derive_parser()
     args = parser.parse_args(argv)
 
@@ -346,7 +360,7 @@ def derive_main(argv):
         print(f"Ошибка генерации salt: {error}", file=sys.stderr)
         return 1
 
-    password = args.password.encode("utf-8")
+    password = bytearray(args.password, "utf-8")
     args.password = None
 
     try:
@@ -357,7 +371,8 @@ def derive_main(argv):
             args.length,
         )
     finally:
-        del password
+        # Перезаписываем буфер пароля нулями.
+        password[:] = b"\x00" * len(password)
 
     try:
         if args.output_file is not None:
@@ -374,7 +389,9 @@ def derive_main(argv):
 
     return 0
 
+
 def main(argv=None):
+    """Обрабатывает команды CryptoCore и возвращает код завершения."""
     if argv is None:
         argv = sys.argv[1:]
 
@@ -420,45 +437,7 @@ def main(argv=None):
             if iv == b"":
                 raise ValueError("Nonce не должен быть пустым.")
         else:
-            if args.aad is not None and args.mode != "gcm":
-                raise ValueError("--aad используется только с режимом GCM.")
-
-            aad = (
-                parse_hex_data(args.aad, "AAD")
-                if args.aad is not None
-                else b""
-            )
-
-            if args.mode == "gcm":
-                iv = (
-                    parse_hex_data(args.iv, "Nonce")
-                    if args.iv is not None
-                    else None
-                )
-
-                if iv == b"":
-                    raise ValueError("Nonce не должен быть пустым.")
-            else:
-                if args.aad is not None and args.mode != "gcm":
-                    raise ValueError("--aad используется только с режимом GCM.")
-
-                aad = (
-                    parse_hex_data(args.aad, "AAD")
-                    if args.aad is not None
-                    else b""
-                )
-
-                if args.mode == "gcm":
-                    iv = (
-                        parse_hex_data(args.iv, "Nonce")
-                        if args.iv is not None
-                        else None
-                    )
-
-                    if iv == b"":
-                        raise ValueError("Nonce не должен быть пустым.")
-                else:
-                    iv = parse_iv(args.iv) if args.iv is not None else None
+            iv = parse_iv(args.iv) if args.iv is not None else None
     except ValueError as error:
         print(f"Ошибка: {error}", file=sys.stderr)
         return 2

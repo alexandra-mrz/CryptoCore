@@ -1,9 +1,12 @@
+"""Режим CBC для AES-128 с дополнением PKCS#7."""
+
 from Crypto.Cipher import AES
 
 from cryptocore.modes.ecb import BLOCK_SIZE, add_padding, remove_padding
 
 
 def cbc_encrypt(data, key, iv):
+    """Шифрует данные в режиме CBC с заданным ключом и IV."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
@@ -31,6 +34,7 @@ def cbc_encrypt(data, key, iv):
 
 
 def cbc_decrypt(data, key, iv):
+    """Расшифровывает данные в режиме CBC и удаляет дополнение."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 

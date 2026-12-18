@@ -1,9 +1,12 @@
+"""Режим CFB-128 для AES с обратной связью по шифротексту."""
+
 from Crypto.Cipher import AES
 
 from cryptocore.modes.ecb import BLOCK_SIZE
 
 
 def cfb_encrypt(data, key, iv):
+    """Шифрует данные в режиме CFB-128 без дополнения."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
@@ -30,6 +33,7 @@ def cfb_encrypt(data, key, iv):
 
 
 def cfb_decrypt(data, key, iv):
+    """Расшифровывает данные в режиме CFB-128."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 

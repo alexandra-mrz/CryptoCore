@@ -1,9 +1,11 @@
+"""Режим OFB для AES-128 с обратной связью по выходу."""
 from Crypto.Cipher import AES
 
 from cryptocore.modes.ecb import BLOCK_SIZE
 
 
 def ofb_encrypt(data, key, iv):
+    """Шифрует данные с помощью гаммы, генерируемой в режиме OFB."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
@@ -29,4 +31,5 @@ def ofb_encrypt(data, key, iv):
 
 
 def ofb_decrypt(data, key, iv):
+    """Расшифровывает данные в режиме OFB."""
     return ofb_encrypt(data, key, iv)

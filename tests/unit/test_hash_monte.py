@@ -5,7 +5,7 @@ from cryptocore.hash.sha256 import SHA256
 from cryptocore.hash.sha3_256 import SHA3_256
 
 
-VECTORS_DIR = Path(__file__).parent / "vectors"
+VECTORS_DIR = Path(__file__).parent.parent / "vectors"
 
 
 def read_monte_vectors(path):

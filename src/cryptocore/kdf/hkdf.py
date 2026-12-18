@@ -11,6 +11,7 @@ def derive_key(
     context: str,
     length: int = 32,
 ) -> bytes:
+    """Получает ключ заданной длины из мастер-ключа и контекста."""
     if not isinstance(master_key, bytes):
         raise TypeError("Master key должен передаваться как bytes")
 
@@ -26,10 +27,15 @@ def derive_key(
     derived = bytearray()
     counter = 1
 
-    while len(derived) < length:
-        message = context_bytes + counter.to_bytes(4, "big")
-        block = hmac_sha256(master_key, message)
-        derived.extend(block)
-        counter += 1
+    try:
+        while len(derived) < length:
+            message = context_bytes + counter.to_bytes(4, "big")
+            block = hmac_sha256(master_key, message)
+            derived.extend(block)
+            counter += 1
 
-    return bytes(derived[:length])
+        return bytes(memoryview(derived)[:length])
+
+    finally:
+        # Очищаем временный буфер ключа.
+        derived[:] = b"\x00" * len(derived)

@@ -23,6 +23,7 @@ class GHASH:
     """Обработка данных блоками по 16 байт."""
 
     def __init__(self, h: bytes):
+        """Инициализирует GHASH с 16-байтным ключом хеширования."""
         if len(h) != 16:
             raise ValueError("Ключ GHASH должен содержать 16 байт")
 
@@ -31,10 +32,12 @@ class GHASH:
         self.buffer = b""
 
     def _process_block(self, block: bytes):
+        """Обрабатывает один 128-битный блок в поле Галуа."""
         block_value = int.from_bytes(block, "big")
         self.value = multiply_gf(self.value ^ block_value, self.h)
 
     def update(self, data: bytes):
+        """Обрабатывает очередную часть данных и сохраняет остаток блока."""
         offset = 0
 
         # Дополняем остаток от предыдущего вызова.
@@ -108,7 +111,10 @@ class AuthenticationError(ValueError):
 
 
 class GCM:
+    """Режим AES-GCM с поддержкой AAD и 128-битного тега."""
+
     def __init__(self, key: bytes, nonce=None):
+        """Инициализирует GCM с ключом AES-128 и необязательным nonce."""
         if len(key) != 16:
             raise ValueError("Ключ AES-128 должен содержать 16 байт")
 
@@ -123,6 +129,7 @@ class GCM:
         self.h = aes.encrypt(bytes(16))
 
     def _initial_counter(self, nonce: bytes) -> bytes:
+        """Вычисляет начальный счётчик J0 из nonce."""
         if len(nonce) == 12:
             return nonce + b"\x00\x00\x00\x01"
 
@@ -134,6 +141,7 @@ class GCM:
         return hasher.digest()
 
     def _authentication_tag(self, j0, ciphertext, aad):
+        """Вычисляет тег аутентификации для шифротекста и AAD."""
         hasher = GHASH(self.h)
         aad_length = 0
 
@@ -158,6 +166,7 @@ class GCM:
         return gctr(self.key, j0, hasher.digest())
 
     def encrypt(self, plaintext: bytes, aad=b"") -> bytes:
+        """Шифрует данные и возвращает nonce, шифротекст и тег."""
         # Ограничение длины открытого текста в GCM.
         if len(plaintext) > (1 << 36) - 32:
             raise ValueError("Сообщение слишком длинное для GCM")
@@ -180,6 +189,7 @@ class GCM:
         return nonce + ciphertext + tag
 
     def decrypt(self, data: bytes, aad=b"") -> bytes:
+        """Проверяет тег аутентификации перед расшифрованием данных."""
         nonce_length = (
             len(self.fixed_nonce)
             if self.fixed_nonce is not None

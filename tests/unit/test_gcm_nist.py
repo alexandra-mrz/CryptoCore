@@ -4,7 +4,7 @@ from pathlib import Path
 from cryptocore.modes.gcm import GCM, AuthenticationError
 
 
-VECTORS_DIR = Path(__file__).parent / "vectors"
+VECTORS_DIR = Path(__file__).parent.parent / "vectors"
 
 
 def read_vectors(filename):

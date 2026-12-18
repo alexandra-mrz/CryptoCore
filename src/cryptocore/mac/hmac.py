@@ -7,7 +7,10 @@ BLOCK_SIZE = 64
 
 
 class HMAC:
+    """Вычисление HMAC-SHA256 с поддержкой обработки данных по частям."""
+
     def __init__(self, key: bytes):
+        """Подготавливает ключ и начальные состояния внутреннего и внешнего хешей."""
         key = self._process_key(key)
 
         ipad = bytes(byte ^ 0x36 for byte in key)
@@ -36,6 +39,7 @@ class HMAC:
         return other
 
     def update(self, data: bytes) -> None:
+        """Передаёт очередную часть сообщения во внутренний хеш."""
         self.inner.update(data)
 
     def digest(self) -> str:

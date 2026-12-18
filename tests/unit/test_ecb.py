@@ -3,7 +3,12 @@ import unittest
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 
-from cryptocore.modes.ecb import ecb_encrypt, ecb_decrypt
+from cryptocore.modes.ecb import (
+    ecb_encrypt,
+    ecb_decrypt,
+    add_padding,
+    remove_padding,
+)
 
 
 class TestECB(unittest.TestCase):
@@ -60,6 +65,36 @@ class TestECB(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             ecb_decrypt(b"A" * 16, b"short")
+
+    def test_add_padding(self):
+        for length in range(33):
+            with self.subTest(length=length):
+                data = b"A" * length
+                expected = pad(data, AES.block_size)
+
+                self.assertEqual(add_padding(data), expected)
+
+    def test_remove_padding(self):
+        for length in range(33):
+            with self.subTest(length=length):
+                data = b"A" * length
+                padded = pad(data, AES.block_size)
+
+                self.assertEqual(remove_padding(padded), data)
+
+    def test_invalid_padding_length(self):
+        for data in (b"", b"123", bytes(15), bytes(17)):
+            with self.subTest(length=len(data)):
+                with self.assertRaises(ValueError):
+                    remove_padding(data)
+
+    def test_invalid_padding_size(self):
+        for size in (0, 17, 255):
+            with self.subTest(size=size):
+                data = b"A" * 15 + bytes([size])
+
+                with self.assertRaises(ValueError):
+                    remove_padding(data)
 
 
 if __name__ == "__main__":

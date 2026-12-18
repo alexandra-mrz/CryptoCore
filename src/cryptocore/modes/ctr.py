@@ -1,9 +1,12 @@
+"""Режим CTR для AES-128 с использованием счётчика."""
+
 from Crypto.Cipher import AES
 
 from cryptocore.modes.ecb import BLOCK_SIZE
 
 
 def ctr_encrypt(data, key, iv):
+    """Шифрует данные, используя IV как начальное значение счётчика."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
@@ -31,4 +34,5 @@ def ctr_encrypt(data, key, iv):
 
 
 def ctr_decrypt(data, key, iv):
+    """Расшифровывает данные в режиме CTR."""
     return ctr_encrypt(data, key, iv)

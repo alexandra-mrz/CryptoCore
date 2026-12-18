@@ -35,7 +35,10 @@ def rotate_left(value: int, shift: int) -> int:
 
 
 class SHA3_256:
+    """Реализация SHA3-256 на основе губчатой конструкции Keccak."""
+
     def __init__(self):
+        """Инициализирует состояние Keccak и буфер входных данных."""
         # Состояние: 25 слов по 64 бита, всего 1600 бит.
         self.state = [0] * 25
         self.buffer = b""

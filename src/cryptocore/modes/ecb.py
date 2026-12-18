@@ -1,3 +1,5 @@
+"""Режим ECB для AES-128 с дополнением PKCS#7."""
+
 from Crypto.Cipher import AES
 
 
@@ -5,11 +7,13 @@ BLOCK_SIZE = 16
 
 
 def add_padding(data):
+    """Дополняет данные до размера блока по схеме PKCS#7."""
     padding_size = BLOCK_SIZE - len(data) % BLOCK_SIZE
     return data + bytes([padding_size]) * padding_size
 
 
 def remove_padding(data):
+    """Проверяет и удаляет дополнение PKCS#7."""
     if not data or len(data) % BLOCK_SIZE != 0:
         raise ValueError("Некорректная длина данных с padding.")
 
@@ -25,6 +29,7 @@ def remove_padding(data):
 
 
 def ecb_encrypt(data, key):
+    """Шифрует данные в режиме ECB с ключом AES-128."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
@@ -40,6 +45,7 @@ def ecb_encrypt(data, key):
 
 
 def ecb_decrypt(data, key):
+    """Расшифровывает данные в режиме ECB и удаляет дополнение."""
     if len(key) != 16:
         raise ValueError("Ключ AES-128 должен содержать 16 байт.")
 
