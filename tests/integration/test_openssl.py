@@ -27,7 +27,7 @@ class TestOpenSSL(unittest.TestCase):
 
         self.key = "000102030405060708090a0b0c0d0e0f"
         self.iv = "00112233445566778899aabbccddeeff"
-        self.modes = ["cbc", "cfb", "ofb", "ctr"]
+        self.modes = ["ecb", "cbc", "cfb", "ofb", "ctr"]
         self.samples = [b"", b"A" * 16, bytes(range(255))]
 
     def run_command(self, command):
@@ -50,19 +50,23 @@ class TestOpenSSL(unittest.TestCase):
                         "--output", str(self.encrypted),
                     ])
 
-                    encrypted = self.encrypted.read_bytes()
-                    self.assertGreaterEqual(len(encrypted), 16)
-
-                    iv = encrypted[:16].hex()
-                    self.raw_ciphertext.write_bytes(encrypted[16:])
+                    # ECB has no IV prefix. OpenSSL needs the entire ciphertext.
+                    ciphertext = self.encrypted
+                    iv_args = []
+                    if mode != "ecb":
+                        encrypted = self.encrypted.read_bytes()
+                        self.assertGreaterEqual(len(encrypted), 16)
+                        iv_args = ["-iv", encrypted[:16].hex()]
+                        self.raw_ciphertext.write_bytes(encrypted[16:])
+                        ciphertext = self.raw_ciphertext
 
                     self.run_command([
                         self.openssl, "enc",
                         f"-aes-128-{mode}",
                         "-d",
                         "-K", self.key,
-                        "-iv", iv,
-                        "-in", str(self.raw_ciphertext),
+                        *iv_args,
+                        "-in", str(ciphertext),
                         "-out", str(self.decrypted),
                     ])
 
@@ -79,7 +83,7 @@ class TestOpenSSL(unittest.TestCase):
                         f"-aes-128-{mode}",
                         "-e",
                         "-K", self.key,
-                        "-iv", self.iv,
+                        *([] if mode == "ecb" else ["-iv", self.iv]),
                         "-in", str(self.original),
                         "-out", str(self.encrypted),
                     ])
@@ -90,7 +94,7 @@ class TestOpenSSL(unittest.TestCase):
                         "--mode", mode,
                         "--decrypt",
                         "--key", self.key,
-                        "--iv", self.iv,
+                        *([] if mode == "ecb" else ["--iv", self.iv]),
                         "--input", str(self.encrypted),
                         "--output", str(self.decrypted),
                     ])
